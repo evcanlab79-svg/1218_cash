@@ -166,6 +166,35 @@
       font-size: 20px;
     }
 
+    /* Selected category: filled dark, with a check mark */
+    .category-buttons button[aria-pressed="true"] {
+      background: #1a1a1a;
+      color: #ffffff;
+    }
+
+    .category-buttons button[aria-pressed="true"]::before {
+      content: "✓ ";
+    }
+
+    .form-message {
+      margin: 12px 0 0;
+      padding: 10px 12px;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+
+    .form-message.is-error {
+      border: 2px solid #b00020;
+      background: #fff0f0;
+      color: #b00020;
+    }
+
+    .form-message.is-done {
+      border: 2px solid #1b5e20;
+      background: #eef7ee;
+      color: #1b5e20;
+    }
+
     .save-button {
       width: 100%;
       min-height: 60px;
@@ -252,7 +281,7 @@
     </section>
 
     <!-- 3-7. Expense input -->
-    <section class="card" aria-labelledby="input-title">
+    <form class="card" id="expense-form" aria-labelledby="input-title" novalidate>
       <h2 id="input-title">지출 적기</h2>
 
       <!-- 3. Amount -->
@@ -272,10 +301,10 @@
       <div class="field">
         <span class="field-title" id="category-title">항목</span>
         <div class="category-buttons" role="group" aria-labelledby="category-title">
-          <button type="button" data-category="식비">식비</button>
-          <button type="button" data-category="교통">교통</button>
-          <button type="button" data-category="커피">커피</button>
-          <button type="button" data-category="기타">기타</button>
+          <button type="button" data-category="식비" aria-pressed="false">식비</button>
+          <button type="button" data-category="교통" aria-pressed="false">교통</button>
+          <button type="button" data-category="커피" aria-pressed="false">커피</button>
+          <button type="button" data-category="기타" aria-pressed="false">기타</button>
         </div>
       </div>
 
@@ -286,8 +315,9 @@
       </div>
 
       <!-- 7. Save button -->
-      <button type="button" class="save-button" id="save-button">저장</button>
-    </section>
+      <button type="submit" class="save-button" id="save-button">저장</button>
+      <p class="form-message" id="expense-message" role="status" hidden></p>
+    </form>
 
     <!-- 8. Totals by category -->
     <section class="card" aria-labelledby="totals-title">
@@ -449,9 +479,159 @@
       renderSummary();
     });
 
+    // ---------- Expense ----------
+
+    const CATEGORIES = ['식비', '교통', '커피', '기타'];
+    const DEFAULT_CATEGORY = '기타';
+    const MEMO_MAX = 20;
+    const SAVE_LOCK_MS = 1000;
+
+    const expenseForm = document.getElementById('expense-form');
+    const amountInput = document.getElementById('amount');
+    const dateInput = document.getElementById('date');
+    const memoInput = document.getElementById('memo');
+    const saveButton = document.getElementById('save-button');
+    const expenseMessage = document.getElementById('expense-message');
+    const categoryButtons = document.querySelectorAll('.category-buttons button');
+
+    let selectedCategory = null;
+    let isSaveLocked = false;
+
+    // Today's date on this phone as "YYYY-MM-DD" (local time, not toISOString).
+    function todayString() {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const d = String(now.getDate()).padStart(2, '0');
+      return y + '-' + m + '-' + d;
+    }
+
+    function isValidDateString(text) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+        return false;
+      }
+      const parts = text.split('-').map(Number);
+      const date = new Date(parts[0], parts[1] - 1, parts[2]);
+      return date.getFullYear() === parts[0] &&
+        date.getMonth() === parts[1] - 1 &&
+        date.getDate() === parts[2];
+    }
+
+    function newId() {
+      return Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 8);
+    }
+
+    function showExpenseMessage(text, kind) {
+      expenseMessage.textContent = text;
+      expenseMessage.className = 'form-message ' + (kind === 'error' ? 'is-error' : 'is-done');
+      expenseMessage.hidden = false;
+    }
+
+    function hideExpenseMessage() {
+      expenseMessage.hidden = true;
+      expenseMessage.textContent = '';
+    }
+
+    function selectCategory(category) {
+      selectedCategory = category;
+      categoryButtons.forEach(function (button) {
+        button.setAttribute('aria-pressed', String(button.dataset.category === category));
+      });
+    }
+
+    // Future dates cannot be picked: the latest date allowed is today.
+    function refreshDateLimit() {
+      dateInput.max = todayString();
+    }
+
+    function resetExpenseForm() {
+      amountInput.value = '';
+      memoInput.value = '';
+      selectCategory(null);
+      refreshDateLimit();
+      dateInput.value = todayString();
+    }
+
+    // Only digits (and commas) can be typed in the amount box.
+    amountInput.addEventListener('input', function () {
+      const cleaned = amountInput.value.replace(/[^\d,]/g, '');
+      if (cleaned !== amountInput.value) {
+        amountInput.value = cleaned;
+      }
+      hideExpenseMessage();
+    });
+
+    categoryButtons.forEach(function (button) {
+      button.addEventListener('click', function () {
+        selectCategory(button.dataset.category);
+        hideExpenseMessage();
+      });
+    });
+
+    expenseForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+
+      // Fast double tap on [저장]: save only once.
+      if (isSaveLocked) {
+        return;
+      }
+
+      const amount = parseWon(amountInput.value);
+      if (amount === null) {
+        showExpenseMessage('금액을 적어 주세요', 'error');
+        amountInput.focus();
+        return;
+      }
+
+      const today = todayString();
+      let date = dateInput.value;
+      if (!isValidDateString(date) || date > today) {
+        date = today;
+      }
+
+      const category = CATEGORIES.includes(selectedCategory) ? selectedCategory : DEFAULT_CATEGORY;
+      const memo = memoInput.value.trim().slice(0, MEMO_MAX);
+
+      data.expenses.push({
+        id: newId(),
+        date: date,
+        amount: amount,
+        category: category,
+        memo: memo,
+        createdAt: Date.now()
+      });
+
+      isSaveLocked = true;
+      saveButton.disabled = true;
+      setTimeout(function () {
+        isSaveLocked = false;
+        saveButton.disabled = false;
+      }, SAVE_LOCK_MS);
+
+      const saved = saveData();
+      resetExpenseForm();
+      renderSummary();
+      if (saved) {
+        showExpenseMessage(category + ' ' + formatWon(amount) + ' 저장했어요', 'done');
+      } else {
+        hideExpenseMessage();
+      }
+    });
+
+    // When the phone comes back to this screen on a new day, move "today" forward.
+    document.addEventListener('visibilitychange', function () {
+      if (document.visibilityState === 'visible') {
+        refreshDateLimit();
+        if (dateInput.value > dateInput.max) {
+          dateInput.value = dateInput.max;
+        }
+      }
+    });
+
     // ---------- Start ----------
 
     checkStorage();
+    resetExpenseForm();
     renderSummary();
   </script>
 </body>
