@@ -226,6 +226,11 @@
       font-weight: 700;
     }
 
+    /* Remaining money below zero */
+    .summary-value.is-over {
+      color: #b00020;
+    }
+
     /* Record list */
     .empty-message {
       margin: 0;
@@ -323,10 +328,10 @@
     <section class="card" aria-labelledby="totals-title">
       <h2 id="totals-title">항목별 합계</h2>
       <ul class="total-list">
-        <li><span>식비</span><span class="total-amount">0원</span></li>
-        <li><span>교통</span><span class="total-amount">0원</span></li>
-        <li><span>커피</span><span class="total-amount">0원</span></li>
-        <li><span>기타</span><span class="total-amount">0원</span></li>
+        <li><span>식비</span><span class="total-amount" data-total="식비">0원</span></li>
+        <li><span>교통</span><span class="total-amount" data-total="교통">0원</span></li>
+        <li><span>커피</span><span class="total-amount" data-total="커피">0원</span></li>
+        <li><span>기타</span><span class="total-amount" data-total="기타">0원</span></li>
       </ul>
     </section>
 
@@ -440,13 +445,53 @@
       allowanceGuide.hidden = hasAllowance;
       allowanceCancel.hidden = !hasAllowance;
 
+      const totals = monthTotals();
+
       if (hasAllowance) {
-        // Spent money is calculated in step 4; it stays 0 for now.
-        const spent = 0;
+        const remaining = data.allowance - totals.spent;
+        const remainingValue = document.getElementById('remaining-value');
         document.getElementById('allowance-value').textContent = formatWon(data.allowance);
-        document.getElementById('spent-value').textContent = formatWon(spent);
-        document.getElementById('remaining-value').textContent = formatWon(data.allowance - spent);
+        document.getElementById('spent-value').textContent = formatWon(totals.spent);
+        if (remaining < 0) {
+          remainingValue.textContent = formatWon(-remaining) + ' 초과';
+          remainingValue.classList.add('is-over');
+        } else {
+          remainingValue.textContent = formatWon(remaining);
+          remainingValue.classList.remove('is-over');
+        }
       }
+
+      document.querySelectorAll('[data-total]').forEach(function (cell) {
+        cell.textContent = formatWon(totals.byCategory[cell.dataset.total] || 0);
+      });
+    }
+
+    // ---------- This month totals ----------
+
+    // "YYYY-MM" of today on this phone.
+    function thisMonthString() {
+      return todayString().slice(0, 7);
+    }
+
+    function isThisMonth(expense) {
+      return typeof expense.date === 'string' && expense.date.slice(0, 7) === thisMonthString();
+    }
+
+    // Spent money this month, and the total for each of the 4 categories.
+    function monthTotals() {
+      const byCategory = { '식비': 0, '교통': 0, '커피': 0, '기타': 0 };
+      let spent = 0;
+      data.expenses.forEach(function (expense) {
+        if (!isThisMonth(expense) || !Number.isSafeInteger(expense.amount) || expense.amount <= 0) {
+          return;
+        }
+        const category = Object.prototype.hasOwnProperty.call(byCategory, expense.category)
+          ? expense.category
+          : '기타';
+        byCategory[category] += expense.amount;
+        spent += expense.amount;
+      });
+      return { spent: spent, byCategory: byCategory };
     }
 
     // ---------- Allowance ----------
@@ -625,6 +670,7 @@
         if (dateInput.value > dateInput.max) {
           dateInput.value = dateInput.max;
         }
+        renderSummary();
       }
     });
 
