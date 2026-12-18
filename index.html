@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>나의 용돈 수첩</title>
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 16px;
+      background: #f4f4f4;
+      color: #1a1a1a;
+      font-family: -apple-system, BlinkMacSystemFont, "Apple SD Gothic Neo",
+        "Malgun Gothic", "Noto Sans KR", sans-serif;
+      font-size: 18px;
+      line-height: 1.5;
+    }
+
+    main {
+      max-width: 480px;
+      margin: 0 auto;
+    }
+
+    h1 {
+      margin: 8px 0 16px;
+      font-size: 26px;
+      text-align: center;
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 20px;
+    }
+
+    .card {
+      background: #ffffff;
+      border: 1px solid #c8c8c8;
+      border-radius: 12px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+
+    /* Summary */
+    .summary-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    .summary-row:last-child {
+      border-bottom: none;
+    }
+
+    .summary-label {
+      font-size: 18px;
+    }
+
+    .summary-value {
+      font-size: 26px;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .allowance-box {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Form fields */
+    .field {
+      margin-bottom: 16px;
+    }
+
+    .field label,
+    .field-title {
+      display: block;
+      margin-bottom: 6px;
+      font-weight: 700;
+    }
+
+    .field-hint {
+      font-weight: 400;
+    }
+
+    input {
+      width: 100%;
+      min-height: 52px;
+      padding: 10px 12px;
+      border: 2px solid #555555;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #1a1a1a;
+      font-size: 20px;
+      font-family: inherit;
+    }
+
+    input::placeholder {
+      color: #555555;
+      opacity: 1;
+    }
+
+    button {
+      min-height: 48px;
+      padding: 8px 16px;
+      border: 2px solid #1a1a1a;
+      border-radius: 8px;
+      background: #ffffff;
+      color: #1a1a1a;
+      font-size: 18px;
+      font-weight: 700;
+      font-family: inherit;
+    }
+
+    .category-buttons {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    .category-buttons button {
+      min-height: 56px;
+      font-size: 20px;
+    }
+
+    .save-button {
+      width: 100%;
+      min-height: 60px;
+      border-color: #0b4f9c;
+      background: #0b4f9c;
+      color: #ffffff;
+      font-size: 22px;
+    }
+
+    /* Category totals */
+    .total-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .total-list li {
+      display: flex;
+      justify-content: space-between;
+      padding: 8px 0;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    .total-list li:last-child {
+      border-bottom: none;
+    }
+
+    .total-amount {
+      font-weight: 700;
+    }
+
+    /* Record list */
+    .empty-message {
+      margin: 0;
+      padding: 16px 0;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <!-- 1. Title -->
+    <h1>나의 용돈 수첩</h1>
+
+    <!-- 2. This month summary -->
+    <section class="card" aria-labelledby="summary-title">
+      <h2 id="summary-title">이번 달 요약</h2>
+      <div class="summary-row">
+        <span class="summary-label">용돈</span>
+        <div class="allowance-box">
+          <span class="summary-value" id="allowance-value">0원</span>
+          <button type="button" id="allowance-change">바꾸기</button>
+        </div>
+      </div>
+      <div class="summary-row">
+        <span class="summary-label">쓴 돈</span>
+        <span class="summary-value" id="spent-value">0원</span>
+      </div>
+      <div class="summary-row">
+        <span class="summary-label">남은 돈</span>
+        <span class="summary-value" id="remaining-value">0원</span>
+      </div>
+    </section>
+
+    <!-- 3-7. Expense input -->
+    <section class="card" aria-labelledby="input-title">
+      <h2 id="input-title">지출 적기</h2>
+
+      <!-- 3. Amount -->
+      <div class="field">
+        <label for="amount">금액 (원)</label>
+        <input type="text" id="amount" inputmode="numeric" autocomplete="off"
+          placeholder="예: 4500">
+      </div>
+
+      <!-- 4. Date -->
+      <div class="field">
+        <label for="date">날짜</label>
+        <input type="date" id="date">
+      </div>
+
+      <!-- 5. Category buttons -->
+      <div class="field">
+        <span class="field-title" id="category-title">항목</span>
+        <div class="category-buttons" role="group" aria-labelledby="category-title">
+          <button type="button" data-category="식비">식비</button>
+          <button type="button" data-category="교통">교통</button>
+          <button type="button" data-category="커피">커피</button>
+          <button type="button" data-category="기타">기타</button>
+        </div>
+      </div>
+
+      <!-- 6. Memo -->
+      <div class="field">
+        <label for="memo">메모 <span class="field-hint">(적지 않아도 돼요, 20자 이내)</span></label>
+        <input type="text" id="memo" maxlength="20" autocomplete="off">
+      </div>
+
+      <!-- 7. Save button -->
+      <button type="button" class="save-button" id="save-button">저장</button>
+    </section>
+
+    <!-- 8. Totals by category -->
+    <section class="card" aria-labelledby="totals-title">
+      <h2 id="totals-title">항목별 합계</h2>
+      <ul class="total-list">
+        <li><span>식비</span><span class="total-amount">0원</span></li>
+        <li><span>교통</span><span class="total-amount">0원</span></li>
+        <li><span>커피</span><span class="total-amount">0원</span></li>
+        <li><span>기타</span><span class="total-amount">0원</span></li>
+      </ul>
+    </section>
+
+    <!-- 9. This month records -->
+    <section class="card" aria-labelledby="records-title">
+      <h2 id="records-title">이번 달 기록</h2>
+      <p class="empty-message">아직 기록이 없어요. 첫 지출을 적어 보세요</p>
+    </section>
+  </main>
+</body>
+</html>
