@@ -433,11 +433,16 @@
     }
 
     // Read saved data. Returns empty data if nothing is saved or saving is blocked.
+    // True when saved records could not be read. Then we never write,
+    // so records already on the phone are not overwritten by empty data.
+    let storageReadFailed = false;
+
     function loadData() {
       let raw = null;
       try {
         raw = localStorage.getItem(STORAGE_KEY);
       } catch (e) {
+        storageReadFailed = true;
         showStorageNotice();
         return emptyData();
       }
@@ -452,12 +457,23 @@
         const expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
         return { allowance: allowance, expenses: expenses };
       } catch (e) {
+        // Saved text is broken. Keep a copy before anything new is written over it.
+        try {
+          localStorage.setItem(STORAGE_KEY + '-backup-' + Date.now(), raw);
+        } catch (copyError) {
+          storageReadFailed = true;
+          showStorageNotice();
+        }
         return emptyData();
       }
     }
 
     // Save data. Returns true when saved, false when the browser blocks it.
     function saveData() {
+      if (storageReadFailed) {
+        showStorageNotice();
+        return false;
+      }
       try {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
         return true;
@@ -618,8 +634,9 @@
     const confirmCancel = document.getElementById('confirm-cancel');
     let confirmResolve = null;
 
-    // Show the in-page confirm window. Resolves true for [확인], false otherwise.
-    function askConfirm(message, detail, okLabel) {
+    // Show the in-page confirm window. Resolves true for the OK button, false otherwise.
+    // isDanger: red OK button (for deleting); otherwise blue.
+    function askConfirm(message, detail, okLabel, isDanger) {
       if (confirmResolve) {
         return Promise.resolve(false);
       }
@@ -627,6 +644,7 @@
       confirmDetail.textContent = detail || '';
       confirmDetail.hidden = !detail;
       confirmOk.textContent = okLabel || '확인';
+      confirmOk.className = isDanger ? 'danger-button' : 'primary-button';
       return new Promise(function (resolve) {
         confirmResolve = resolve;
         confirmDialog.showModal();
@@ -676,7 +694,7 @@
       const category = CATEGORIES.includes(expense.category) ? expense.category : DEFAULT_CATEGORY;
       const detail = formatDate(expense.date) + ' · ' + category + ' · ' + formatWon(expense.amount);
 
-      askConfirm('이 기록을 지울까요?', detail, '지우기').then(function (answer) {
+      askConfirm('이 기록을 지울까요?', detail, '지우기', true).then(function (answer) {
         if (!answer) {
           return;
         }
@@ -757,6 +775,7 @@
     const DEFAULT_CATEGORY = '기타';
     const MEMO_MAX = 20;
     const SAVE_LOCK_MS = 1000;
+    const BIG_AMOUNT = 1000000;
 
     const expenseForm = document.getElementById('expense-form');
     const amountInput = document.getElementById('amount');
@@ -824,9 +843,10 @@
       dateInput.value = todayString();
     }
 
-    // Only digits (and commas) can be typed in the amount box.
+    // Only digits can be typed in the amount box. Commas are allowed and ignored when read.
+    // A decimal point is kept so it can be refused on save (instead of 1.5 turning into 15).
     amountInput.addEventListener('input', function () {
-      const cleaned = amountInput.value.replace(/[^\d,]/g, '');
+      const cleaned = amountInput.value.replace(/[^\d,.]/g, '');
       if (cleaned !== amountInput.value) {
         amountInput.value = cleaned;
       }
@@ -864,31 +884,55 @@
       const category = CATEGORIES.includes(selectedCategory) ? selectedCategory : DEFAULT_CATEGORY;
       const memo = memoInput.value.trim().slice(0, MEMO_MAX);
 
-      data.expenses.push({
+      const record = {
         id: newId(),
         date: date,
         amount: amount,
         category: category,
         memo: memo,
-        createdAt: Date.now()
-      });
+        createdAt: null
+      };
 
+      // Lock right away so a second tap cannot save again (also while the confirm window is open).
       isSaveLocked = true;
       saveButton.disabled = true;
-      setTimeout(function () {
-        isSaveLocked = false;
-        saveButton.disabled = false;
-      }, SAVE_LOCK_MS);
 
+      const check = amount >= BIG_AMOUNT
+        ? askConfirm('금액이 맞나요?', formatWon(amount), '저장')
+        : Promise.resolve(true);
+
+      check.then(function (answer) {
+        if (!answer) {
+          // Not saved: keep what was typed so it can be fixed.
+          isSaveLocked = false;
+          saveButton.disabled = false;
+          amountInput.focus();
+          return;
+        }
+        commitExpense(record);
+        setTimeout(function () {
+          isSaveLocked = false;
+          saveButton.disabled = false;
+        }, SAVE_LOCK_MS);
+      });
+    });
+
+    function commitExpense(record) {
+      record.createdAt = Date.now();
+      data.expenses.push(record);
       const saved = saveData();
       resetExpenseForm();
       render();
-      if (saved) {
-        showExpenseMessage(category + ' ' + formatWon(amount) + ' 저장했어요', 'done');
-      } else {
+      if (!saved) {
         hideExpenseMessage();
+        return;
       }
-    });
+      let message = record.category + ' ' + formatWon(record.amount) + ' 저장했어요';
+      if (record.date.slice(0, 7) < thisMonthString()) {
+        message += '. 이번 달 합계에는 들어가지 않아요';
+      }
+      showExpenseMessage(message, 'done');
+    }
 
     // When the phone comes back to this screen on a new day, move "today" forward.
     document.addEventListener('visibilitychange', function () {
