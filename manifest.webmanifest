@@ -1,0 +1,18 @@
+{
+  "name": "용돈수첩",
+  "short_name": "용돈수첩",
+  "description": "돈을 쓸 때마다 적으면 이번 달에 쓴 돈과 남은 용돈을 보여 주는 도구",
+  "lang": "ko",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "theme_color": "#14284b",
+  "background_color": "#f4f4f4",
+  "icons": [
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "maskable" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
