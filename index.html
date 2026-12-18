@@ -269,6 +269,37 @@
       justify-self: end;
     }
 
+    /* Confirm window */
+    .confirm-dialog {
+      width: calc(100% - 32px);
+      max-width: 400px;
+      padding: 20px;
+      border: 2px solid #1a1a1a;
+      border-radius: 12px;
+      background: #ffffff;
+      color: #1a1a1a;
+    }
+
+    .confirm-dialog::backdrop {
+      background: rgba(0, 0, 0, 0.5);
+    }
+
+    .confirm-message {
+      margin: 0 0 8px;
+      font-size: 22px;
+      font-weight: 700;
+    }
+
+    .confirm-detail {
+      margin: 0 0 20px;
+    }
+
+    .danger-button {
+      border-color: #b00020;
+      background: #b00020;
+      color: #ffffff;
+    }
+
     .empty-message {
       margin: 0;
       padding: 16px 0;
@@ -379,6 +410,16 @@
       <ul class="record-list" id="record-list"></ul>
     </section>
   </main>
+
+  <!-- In-page confirm window (used instead of the browser's confirm()) -->
+  <dialog class="confirm-dialog" id="confirm-dialog" aria-labelledby="confirm-message">
+    <p class="confirm-message" id="confirm-message"></p>
+    <p class="confirm-detail" id="confirm-detail"></p>
+    <div class="button-row">
+      <button type="button" class="danger-button" id="confirm-ok">확인</button>
+      <button type="button" id="confirm-cancel">취소</button>
+    </div>
+  </dialog>
 
   <script>
     'use strict';
@@ -557,7 +598,6 @@
         memo.className = 'record-memo';
         memo.textContent = typeof expense.memo === 'string' ? expense.memo : '';
 
-        // Deleting is added in step 6; the button is shown but does nothing yet.
         const deleteButton = document.createElement('button');
         deleteButton.type = 'button';
         deleteButton.className = 'delete-button';
@@ -568,6 +608,90 @@
         recordList.append(item);
       });
     }
+
+    // ---------- Confirm window ----------
+
+    const confirmDialog = document.getElementById('confirm-dialog');
+    const confirmMessage = document.getElementById('confirm-message');
+    const confirmDetail = document.getElementById('confirm-detail');
+    const confirmOk = document.getElementById('confirm-ok');
+    const confirmCancel = document.getElementById('confirm-cancel');
+    let confirmResolve = null;
+
+    // Show the in-page confirm window. Resolves true for [확인], false otherwise.
+    function askConfirm(message, detail, okLabel) {
+      if (confirmResolve) {
+        return Promise.resolve(false);
+      }
+      confirmMessage.textContent = message;
+      confirmDetail.textContent = detail || '';
+      confirmDetail.hidden = !detail;
+      confirmOk.textContent = okLabel || '확인';
+      return new Promise(function (resolve) {
+        confirmResolve = resolve;
+        confirmDialog.showModal();
+        confirmCancel.focus();
+      });
+    }
+
+    function closeConfirm(answer) {
+      if (confirmDialog.open) {
+        confirmDialog.close();
+      }
+      if (confirmResolve) {
+        const resolve = confirmResolve;
+        confirmResolve = null;
+        resolve(answer);
+      }
+    }
+
+    confirmOk.addEventListener('click', function () {
+      closeConfirm(true);
+    });
+
+    confirmCancel.addEventListener('click', function () {
+      closeConfirm(false);
+    });
+
+    // Back button / Esc key closes the window as "취소".
+    confirmDialog.addEventListener('cancel', function (event) {
+      event.preventDefault();
+      closeConfirm(false);
+    });
+
+    // ---------- Delete ----------
+
+    recordList.addEventListener('click', function (event) {
+      const button = event.target.closest('.delete-button');
+      if (!button) {
+        return;
+      }
+      const id = button.dataset.id;
+      const expense = data.expenses.find(function (item) {
+        return String(item.id) === id;
+      });
+      if (!expense) {
+        return;
+      }
+      const category = CATEGORIES.includes(expense.category) ? expense.category : DEFAULT_CATEGORY;
+      const detail = formatDate(expense.date) + ' · ' + category + ' · ' + formatWon(expense.amount);
+
+      askConfirm('이 기록을 지울까요?', detail, '지우기').then(function (answer) {
+        if (!answer) {
+          return;
+        }
+        const index = data.expenses.findIndex(function (item) {
+          return String(item.id) === id;
+        });
+        if (index === -1) {
+          return;
+        }
+        data.expenses.splice(index, 1);
+        saveData();
+        hideExpenseMessage();
+        render();
+      });
+    });
 
     // ---------- This month totals ----------
 
