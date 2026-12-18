@@ -232,6 +232,43 @@
     }
 
     /* Record list */
+    .record-list {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+
+    .record-list li {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      align-items: center;
+      gap: 4px 12px;
+      padding: 12px 0;
+      border-bottom: 1px solid #e0e0e0;
+    }
+
+    .record-list li:last-child {
+      border-bottom: none;
+    }
+
+    .record-head {
+      font-weight: 700;
+    }
+
+    .record-amount {
+      font-size: 20px;
+      font-weight: 700;
+      text-align: right;
+    }
+
+    .record-memo {
+      min-width: 0;
+    }
+
+    .record-list .delete-button {
+      justify-self: end;
+    }
+
     .empty-message {
       margin: 0;
       padding: 16px 0;
@@ -338,7 +375,8 @@
     <!-- 9. This month records -->
     <section class="card" aria-labelledby="records-title">
       <h2 id="records-title">이번 달 기록</h2>
-      <p class="empty-message">아직 기록이 없어요. 첫 지출을 적어 보세요</p>
+      <p class="empty-message" id="empty-message">아직 기록이 없어요. 첫 지출을 적어 보세요</p>
+      <ul class="record-list" id="record-list"></ul>
     </section>
   </main>
 
@@ -435,6 +473,11 @@
     let data = loadData();
     let isEditingAllowance = false;
 
+    function render() {
+      renderSummary();
+      renderList();
+    }
+
     function renderSummary() {
       const hasAllowance = data.allowance !== null;
       const showForm = !hasAllowance || isEditingAllowance;
@@ -463,6 +506,66 @@
 
       document.querySelectorAll('[data-total]').forEach(function (cell) {
         cell.textContent = formatWon(totals.byCategory[cell.dataset.total] || 0);
+      });
+    }
+
+    // ---------- This month records ----------
+
+    const recordList = document.getElementById('record-list');
+    const emptyMessage = document.getElementById('empty-message');
+
+    // "2026-12-18" -> "12월 18일"
+    function formatDate(dateString) {
+      const parts = dateString.split('-').map(Number);
+      return parts[1] + '월 ' + parts[2] + '일';
+    }
+
+    // This month's records: most recent date first; same day, later entry first.
+    function thisMonthRecords() {
+      return data.expenses
+        .filter(function (expense) {
+          return isThisMonth(expense) && isValidDateString(expense.date) &&
+            Number.isSafeInteger(expense.amount) && expense.amount > 0;
+        })
+        .sort(function (a, b) {
+          if (a.date !== b.date) {
+            return a.date < b.date ? 1 : -1;
+          }
+          return (Number(b.createdAt) || 0) - (Number(a.createdAt) || 0);
+        });
+    }
+
+    function renderList() {
+      const records = thisMonthRecords();
+      recordList.replaceChildren();
+      emptyMessage.hidden = records.length > 0;
+
+      records.forEach(function (expense) {
+        const category = CATEGORIES.includes(expense.category) ? expense.category : DEFAULT_CATEGORY;
+
+        const item = document.createElement('li');
+
+        const head = document.createElement('span');
+        head.className = 'record-head';
+        head.textContent = formatDate(expense.date) + ' · ' + category;
+
+        const amount = document.createElement('span');
+        amount.className = 'record-amount';
+        amount.textContent = formatWon(expense.amount);
+
+        const memo = document.createElement('span');
+        memo.className = 'record-memo';
+        memo.textContent = typeof expense.memo === 'string' ? expense.memo : '';
+
+        // Deleting is added in step 6; the button is shown but does nothing yet.
+        const deleteButton = document.createElement('button');
+        deleteButton.type = 'button';
+        deleteButton.className = 'delete-button';
+        deleteButton.textContent = '지우기';
+        deleteButton.dataset.id = String(expense.id);
+
+        item.append(head, amount, memo, deleteButton);
+        recordList.append(item);
       });
     }
 
@@ -499,14 +602,14 @@
     allowanceChange.addEventListener('click', function () {
       isEditingAllowance = true;
       allowanceInput.value = String(data.allowance);
-      renderSummary();
+      render();
       allowanceInput.focus();
     });
 
     allowanceCancel.addEventListener('click', function () {
       isEditingAllowance = false;
       allowanceInput.value = '';
-      renderSummary();
+      render();
     });
 
     allowanceForm.addEventListener('submit', function (event) {
@@ -521,7 +624,7 @@
       saveData();
       isEditingAllowance = false;
       allowanceInput.value = '';
-      renderSummary();
+      render();
     });
 
     // ---------- Expense ----------
@@ -655,7 +758,7 @@
 
       const saved = saveData();
       resetExpenseForm();
-      renderSummary();
+      render();
       if (saved) {
         showExpenseMessage(category + ' ' + formatWon(amount) + ' 저장했어요', 'done');
       } else {
@@ -670,7 +773,7 @@
         if (dateInput.value > dateInput.max) {
           dateInput.value = dateInput.max;
         }
-        renderSummary();
+        render();
       }
     });
 
@@ -678,7 +781,7 @@
 
     checkStorage();
     resetExpenseForm();
-    renderSummary();
+    render();
   </script>
 </body>
 </html>
