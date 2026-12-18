@@ -18,6 +18,8 @@
         "Malgun Gothic", "Noto Sans KR", sans-serif;
       font-size: 18px;
       line-height: 1.5;
+      word-break: keep-all;
+      overflow-wrap: anywhere;
     }
 
     main {
@@ -44,7 +46,41 @@
       margin-bottom: 16px;
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
+    .notice {
+      margin: 0 0 16px;
+      padding: 12px 16px;
+      border: 2px solid #b00020;
+      border-radius: 8px;
+      background: #fff0f0;
+      color: #b00020;
+      font-weight: 700;
+    }
+
     /* Summary */
+    .allowance-guide {
+      margin: 0 0 12px;
+      font-weight: 700;
+    }
+
+    .button-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .button-row button {
+      flex: 1;
+    }
+
+    .primary-button {
+      border-color: #0b4f9c;
+      background: #0b4f9c;
+      color: #ffffff;
+    }
+
     .summary-row {
       display: flex;
       align-items: center;
@@ -174,23 +210,44 @@
     <!-- 1. Title -->
     <h1>나의 용돈 수첩</h1>
 
+    <!-- Notice shown when the browser blocks saving -->
+    <p class="notice" id="storage-notice" role="alert" hidden>이 화면에서는 기록이 저장되지 않아요</p>
+
     <!-- 2. This month summary -->
     <section class="card" aria-labelledby="summary-title">
       <h2 id="summary-title">이번 달 요약</h2>
-      <div class="summary-row">
-        <span class="summary-label">용돈</span>
-        <div class="allowance-box">
-          <span class="summary-value" id="allowance-value">0원</span>
-          <button type="button" id="allowance-change">바꾸기</button>
+
+      <!-- Allowance input: shown when allowance is not set yet, or when changing it -->
+      <form id="allowance-form" hidden novalidate>
+        <p class="allowance-guide" id="allowance-guide">용돈을 먼저 적어 주세요</p>
+        <div class="field">
+          <label for="allowance-input">한 달 용돈 (원)</label>
+          <input type="text" id="allowance-input" inputmode="numeric" autocomplete="off"
+            placeholder="예: 300000">
         </div>
-      </div>
-      <div class="summary-row">
-        <span class="summary-label">쓴 돈</span>
-        <span class="summary-value" id="spent-value">0원</span>
-      </div>
-      <div class="summary-row">
-        <span class="summary-label">남은 돈</span>
-        <span class="summary-value" id="remaining-value">0원</span>
+        <div class="button-row">
+          <button type="submit" class="primary-button" id="allowance-save">저장</button>
+          <button type="button" id="allowance-cancel" hidden>취소</button>
+        </div>
+      </form>
+
+      <!-- Summary rows: shown once allowance is set -->
+      <div id="summary-rows">
+        <div class="summary-row">
+          <span class="summary-label">용돈</span>
+          <div class="allowance-box">
+            <span class="summary-value" id="allowance-value">0원</span>
+            <button type="button" id="allowance-change">바꾸기</button>
+          </div>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">쓴 돈</span>
+          <span class="summary-value" id="spent-value">0원</span>
+        </div>
+        <div class="summary-row">
+          <span class="summary-label">남은 돈</span>
+          <span class="summary-value" id="remaining-value">0원</span>
+        </div>
       </div>
     </section>
 
@@ -249,5 +306,153 @@
       <p class="empty-message">아직 기록이 없어요. 첫 지출을 적어 보세요</p>
     </section>
   </main>
+
+  <script>
+    'use strict';
+
+    const STORAGE_KEY = 'yongdon-sucheop-v1';
+
+    // ---------- Data ----------
+
+    function emptyData() {
+      return { allowance: null, expenses: [] };
+    }
+
+    // Read saved data. Returns empty data if nothing is saved or saving is blocked.
+    function loadData() {
+      let raw = null;
+      try {
+        raw = localStorage.getItem(STORAGE_KEY);
+      } catch (e) {
+        showStorageNotice();
+        return emptyData();
+      }
+      if (!raw) {
+        return emptyData();
+      }
+      try {
+        const parsed = JSON.parse(raw);
+        const allowance = Number.isInteger(parsed.allowance) && parsed.allowance > 0
+          ? parsed.allowance
+          : null;
+        const expenses = Array.isArray(parsed.expenses) ? parsed.expenses : [];
+        return { allowance: allowance, expenses: expenses };
+      } catch (e) {
+        return emptyData();
+      }
+    }
+
+    // Save data. Returns true when saved, false when the browser blocks it.
+    function saveData() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+        return true;
+      } catch (e) {
+        showStorageNotice();
+        return false;
+      }
+    }
+
+    // Check once at start whether this browser lets us save.
+    function checkStorage() {
+      try {
+        const testKey = STORAGE_KEY + '-test';
+        localStorage.setItem(testKey, '1');
+        localStorage.removeItem(testKey);
+      } catch (e) {
+        showStorageNotice();
+      }
+    }
+
+    function showStorageNotice() {
+      document.getElementById('storage-notice').hidden = false;
+    }
+
+    // ---------- Helpers ----------
+
+    function formatWon(amount) {
+      return amount.toLocaleString('ko-KR') + '원';
+    }
+
+    // Read a whole-won number typed by the user. Commas are ignored.
+    // Returns null for empty, zero, negative, decimal or non-number input.
+    function parseWon(text) {
+      const cleaned = String(text).replace(/,/g, '').trim();
+      if (!/^\d+$/.test(cleaned)) {
+        return null;
+      }
+      const value = Number(cleaned);
+      if (!Number.isSafeInteger(value) || value <= 0) {
+        return null;
+      }
+      return value;
+    }
+
+    // ---------- Screen ----------
+
+    const allowanceForm = document.getElementById('allowance-form');
+    const allowanceGuide = document.getElementById('allowance-guide');
+    const allowanceInput = document.getElementById('allowance-input');
+    const allowanceCancel = document.getElementById('allowance-cancel');
+    const allowanceChange = document.getElementById('allowance-change');
+    const summaryRows = document.getElementById('summary-rows');
+
+    let data = loadData();
+    let isEditingAllowance = false;
+
+    function renderSummary() {
+      const hasAllowance = data.allowance !== null;
+      const showForm = !hasAllowance || isEditingAllowance;
+
+      allowanceForm.hidden = !showForm;
+      summaryRows.hidden = showForm;
+      // The guide sentence is only for the first time, before any allowance is set.
+      allowanceGuide.hidden = hasAllowance;
+      allowanceCancel.hidden = !hasAllowance;
+
+      if (hasAllowance) {
+        // Spent money is calculated in step 4; it stays 0 for now.
+        const spent = 0;
+        document.getElementById('allowance-value').textContent = formatWon(data.allowance);
+        document.getElementById('spent-value').textContent = formatWon(spent);
+        document.getElementById('remaining-value').textContent = formatWon(data.allowance - spent);
+      }
+    }
+
+    // ---------- Allowance ----------
+
+    allowanceChange.addEventListener('click', function () {
+      isEditingAllowance = true;
+      allowanceInput.value = String(data.allowance);
+      renderSummary();
+      allowanceInput.focus();
+    });
+
+    allowanceCancel.addEventListener('click', function () {
+      isEditingAllowance = false;
+      allowanceInput.value = '';
+      renderSummary();
+    });
+
+    allowanceForm.addEventListener('submit', function (event) {
+      event.preventDefault();
+      const value = parseWon(allowanceInput.value);
+      if (value === null) {
+        // Zero or not a number: do not save.
+        allowanceInput.focus();
+        return;
+      }
+      data.allowance = value;
+      saveData();
+      isEditingAllowance = false;
+      allowanceInput.value = '';
+      renderSummary();
+    });
+
+    // ---------- Start ----------
+
+    checkStorage();
+    renderSummary();
+  </script>
 </body>
 </html>
